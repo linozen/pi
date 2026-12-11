@@ -84,6 +84,22 @@ Git. Use `/mcp` to inspect session status and sign in; after editing the file,
 run `/reload` or restart Pi. `pi mcp list` checks configured connections, which
 requires their services to be available. Pi does not read `.mcp.json`.
 
+The user-level `agents-mcp.ts` extension also reads `.agents/mcp_config.json`
+from the session's working directory. No project symlink or Pi-specific file
+is needed. Save approval with `/trust` and run `/reload` the first time; the
+extension requires saved trust because Pi 1.8 does not prompt for trust for this
+path. `--approve` alone does not unlock it, and `--no-approve` or `--no-mcp`
+skips it. Only trust projects whose MCP commands and endpoints you have reviewed.
+
+Use the shared `mcpServers` shape: `command`/`args`/`env` for stdio, `url`
+(or Antigravity's legacy `serverUrl`) and `headers` for streamable HTTP.
+Unsupported entry fields are rejected, not silently dropped. Native `mcp.json`
+entries take precedence. Imported servers are visible in Pi's `/mcp`, not
+`pi mcp list`; edit the source JSON and reload to change them. Keep credentials
+out of project files.
+
+Offline verification: `node --test agent/tests/agents-mcp.test.ts`.
+
 ## Rhea guest rollout
 
 `ansible/rhea-pi-config.yml` is the entrypoint for the three isolated Rhea
