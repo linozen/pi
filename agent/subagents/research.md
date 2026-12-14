@@ -1,6 +1,7 @@
 ---
 description: Fast read-only codebase and documentation research returning verified file paths, symbols, and facts.
 tools: read,grep,find,ls
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 no_extensions: true
 ---

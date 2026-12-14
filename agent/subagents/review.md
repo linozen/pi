@@ -1,6 +1,7 @@
 ---
 description: Read-only code review reporting correctness blockers, regressions, and security or data-loss risks.
 tools: read,grep,find,ls
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 no_extensions: true
 ---

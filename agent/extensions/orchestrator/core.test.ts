@@ -60,7 +60,8 @@ test("discoverProfiles loads user and project overrides", () => {
 		const profiles = discoverProfiles(join(root, "proj"), join(root, "agent"));
 		assert.equal(profiles.get("research")?.systemPrompt, "Project research");
 		assert.deepEqual(profiles.get("research")?.tools, ["read", "grep"]);
-		assert.ok(profiles.has("worker"));
+		assert.equal(profiles.get("worker")?.model, "openai-codex/gpt-6.2-sol");
+		assert.ok(buildSubagentArgs(profiles.get("worker")!, { prompt: "Run check" }).includes("openai-codex/gpt-6.2-sol"));
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
