@@ -60,8 +60,8 @@ test("discoverProfiles loads user and project overrides", () => {
 		const profiles = discoverProfiles(join(root, "proj"), join(root, "agent"));
 		assert.equal(profiles.get("research")?.systemPrompt, "Project research");
 		assert.deepEqual(profiles.get("research")?.tools, ["read", "grep"]);
-		assert.equal(profiles.get("worker")?.model, "openai-codex/gpt-6.2-sol");
-		assert.ok(buildSubagentArgs(profiles.get("worker")!, { prompt: "Run check" }).includes("openai-codex/gpt-6.2-sol"));
+		assert.equal(profiles.get("worker")?.model, "openai/gpt-6.2-sol");
+		assert.ok(buildSubagentArgs(profiles.get("worker")!, { prompt: "Run check" }).includes("openai/gpt-6.2-sol"));
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -69,7 +69,7 @@ test("discoverProfiles loads user and project overrides", () => {
 
 test("buildSubagentArgs builds expected headless JSON flags", () => {
 	const prof = parseProfile("---\ntools: read,grep\nthinking: medium\nno_extensions: true\n---\nPrompt body", "research");
-	const args = buildSubagentArgs(prof, { prompt: "Find auth handler", model: "openai-codex/gpt-5.4" });
+	const args = buildSubagentArgs(prof, { prompt: "Find auth handler", model: "openai/gpt-5.4" });
 	assert.deepEqual(args, [
 		"--mode",
 		"json",
@@ -79,7 +79,7 @@ test("buildSubagentArgs builds expected headless JSON flags", () => {
 		"--tools",
 		"read,grep",
 		"--model",
-		"openai-codex/gpt-5.4",
+		"openai/gpt-5.4",
 		"--thinking",
 		"medium",
 		"--no-extensions",
@@ -95,7 +95,7 @@ test("extractJsonResult aggregates turns, usage, text, and errors", () => {
 			type: "message_end",
 			message: {
 				role: "assistant",
-				provider: "openai-codex",
+				provider: "openai",
 				model: "gpt-5.4",
 				content: [{ type: "text", text: "Partial" }],
 				usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 0, totalTokens: 17, cost: { input: 0.01, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.03 } },
@@ -105,7 +105,7 @@ test("extractJsonResult aggregates turns, usage, text, and errors", () => {
 			type: "message_end",
 			message: {
 				role: "assistant",
-				provider: "openai-codex",
+				provider: "openai",
 				model: "gpt-5.4",
 				content: [{ type: "text", text: "Final answer" }],
 				usage: { input: 20, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 30, cost: { input: 0.02, output: 0.04, cacheRead: 0, cacheWrite: 0, total: 0.06 } },
@@ -115,7 +115,7 @@ test("extractJsonResult aggregates turns, usage, text, and errors", () => {
 	const res = extractJsonResult(events);
 	assert.equal(res.text, "Final answer");
 	assert.equal(res.turns, 2);
-	assert.equal(res.provider, "openai-codex");
+	assert.equal(res.provider, "openai");
 	assert.equal(res.model, "gpt-5.4");
 	assert.equal(res.usage.totalTokens, 47);
 	assert.ok(Math.abs(res.usage.cost.total - 0.09) < 1e-9);
