@@ -56,12 +56,12 @@ function snapshot(overrides: Partial<JobSnapshot> = {}): JobSnapshot {
 
 test("model selection prefers the parent's explicit choice, then the profile pin, then the parent model", () => {
 	const task = { description: "D", prompt: "P" };
-	const parentModel = resolveDefaultModel({ provider: "openai-codex", id: "parent-model" });
+	const parentModel = resolveDefaultModel({ provider: "openai", id: "parent-model" });
 	const pinnedProfile = { ...profile, model: "provider/profile-model" };
 	for (const [profileConfig, params, expected] of [
 		[pinnedProfile, { ...task, model: "provider/chosen-model:high" }, "provider/chosen-model:high"],
 		[pinnedProfile, task, "provider/profile-model"],
-		[profile, task, "openai-codex/parent-model"],
+		[profile, task, "openai/parent-model"],
 	] as const) {
 		const { args, model } = buildRunArgs(profileConfig, params, false, parentModel);
 		assert.equal(model, expected);
@@ -183,9 +183,9 @@ test("buildResultText puts reason and stderr before partial output", () => {
 });
 
 test("buildRunArgs resolves defaults, caps review windows, and appends the prompt last", () => {
-	const general = buildRunArgs(profile, { description: "Task", prompt: "Body" }, false, "openai-codex/gpt-5.6-luna");
+	const general = buildRunArgs(profile, { description: "Task", prompt: "Body" }, false, "provider/parent-model");
 	assert.ok(general.args.includes("--model"));
-	assert.equal(general.model, "openai-codex/gpt-5.6-luna");
+	assert.equal(general.model, "provider/parent-model");
 	assert.equal(general.timeoutSeconds, 300);
 	assert.equal(general.args.at(-1), "Task: Task\n\nBody");
 

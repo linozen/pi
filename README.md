@@ -1,7 +1,7 @@
 # Pi configuration
 
-Curated Pi configuration for this workstation and portable agent hosts. Paseo
-is the primary interface; the Pi terminal UI remains available as a fallback.
+Curated Pi configuration for this workstation and portable agent hosts. Use
+Herdr desktop or run the Pi terminal UI directly.
 This repository does not include credentials, session history, or local MCP
 server configuration. Its agent-side instructions are in `agent/AGENTS.md`.
 
@@ -9,8 +9,8 @@ server configuration. Its agent-side instructions are in `agent/AGENTS.md`.
 
 The Mac launchers are defined in the infra checkout at `31.00_infra/mbp/home.nix`:
 
-- `n-pi` / `n-pi-openai`: OpenAI Codex subscription through nono; also usable
-  as the terminal fallback. Paseo uses the same sandboxed launcher in RPC mode.
+- `n-pi` / `n-pi-openai`: OpenAI Codex subscription through nono, in Herdr
+  or another terminal.
 - `n-pi-ap`: legacy workstation-local Aperture launcher, pending migration to
   the project that uses it. Its ignored provider home is not in a fresh clone.
 
@@ -28,15 +28,14 @@ own provisioning and is not updated by committing this repository.
   `ctrl+shift+j` shortcut require the Pi TUI; the tools work independently of
   that view. Subagents use available read-only MCP tools when they need external
   evidence. This is a prompt instruction, not a permission boundary; restrict
-  write-capable MCP tools in server configuration. Paseo's own agent tools
-  depend on daemon access and configuration.
+  write-capable MCP tools in server configuration.
 - `agent/extensions/ask-user-question/` — structured questions.
-- `agent/extensions/zed-links/` — local Zed file links in the Pi TUI only.
+- Local Herdr Pi panes use the Mac layout’s native Cmd-click handler for Neovim; Pi does not rewrite file links.
 - `agent/extensions/copy-code/` — Pi TUI clipboard shortcut and `/copy-resume-cmd`.
   In a saved session, run `/copy-resume-cmd` to copy a shell command that
   changes to the workspace and resumes that exact session (`n-pi` on this Mac,
   `pi` elsewhere). Paste it into a shell on the same host.
-- `agent/extensions/statusline.ts` — Pi TUI footer and `/chatgpt-limit`.
+- `agent/extensions/statusline.ts` — Pi TUI footer.
 - `agent/extensions/aliases.ts` — quit command aliases.
 - `agent/skills/` and `agent/prompts/` — opt-in skills and prompt templates.
   Use `/handoff [scope or recipient]` for a reviewable brief in chat and
@@ -67,12 +66,12 @@ package path to `agent/settings.json`; keep that path out of commits.
 
 ## Remote Herdr
 
-The MacBook's Herdr socket is intentionally not exposed to Pi. For an explicitly
-named remote target, use the Herdr CLI over SSH, for example
-`ssh -o BatchMode=yes <host> herdr workspace list`. Pane and agent IDs are
-specific to that host and session. Sending input or changing remote state
-requires approval of the exact target and action. `/handoff` drafts a brief but
-never sends it to a pane or agent.
+The MacBook's Herdr sockets are intentionally not exposed to Pi. For an
+explicitly named remote Herdr Core host, inspect it over SSH, for example
+`ssh -o BatchMode=yes <host> hc server status`. Terminal IDs are specific to
+that Core instance. Sending input or changing remote state requires approval of
+the exact target and action. `/handoff` drafts a brief but never sends it to a
+terminal or agent.
 
 ## Local MCP configuration
 
@@ -102,23 +101,22 @@ Offline verification: `node --test agent/tests/agents-mcp.test.ts`.
 
 ## Rhea guest rollout
 
-`ansible/rhea-pi-config.yml` is the entrypoint for the three isolated Rhea
-agent guests. The infra checkout owns their inventory, guest safety policy,
-and shared provisioning tasks; it must be present locally. The playbook checks
-that the Mac's configured default provider is authenticated on every targeted
-guest without printing credentials or refreshing tokens, before changing any
-of them. It then copies only the explicitly curated guest resources and sets
-all targeted guests to the Mac's provider/model defaults. It does not copy
-authentication, local MCP settings, or the Mac's sandbox configuration.
+`ansible/rhea-pi-config.yml` updates the isolated `rhea-agentbox` guest once
+it is provisioned. The infra checkout owns its inventory, safety policy, and
+shared tasks; it must be present locally. The playbook checks that the Mac's
+configured default provider is authenticated on the guest without printing
+credentials or refreshing tokens. It copies only curated guest resources and
+sets the Mac's provider/model defaults. It does not copy authentication, local
+MCP settings, or the Mac's sandbox configuration.
 
-Review the infra and Pi source changes, ensure each guest has its own login,
+Review the infra and Pi source changes, ensure the guest has its own login,
 and obtain explicit operator approval before any production rollout. For example,
 with `INFRA` set to the absolute path of the reviewed infra checkout:
 
 ```sh
 cd "$INFRA/ansible"
 ANSIBLE_CONFIG="$PWD/vm.cfg" ansible-playbook "$HOME/.pi/ansible/rhea-pi-config.yml" \
-  -e "pi_fleet_infra=$INFRA" --limit rhea_agents
+  -e "pi_fleet_infra=$INFRA" --limit rhea-agentbox
 ```
 
 ## Verification
@@ -132,8 +130,8 @@ node --test agent/extensions/*/*.test.ts agent/tests/rpc-smoke.test.ts
 ```
 
 The smoke test uses a temporary home and agent directory, disables MCP, and
-checks tool and prompt registration and child-skill trust in the mode Paseo uses. It does
-not contact model providers.
+checks tool and prompt registration and child-skill trust in Pi's native RPC
+mode. It does not contact model providers.
 
 For changes to native MCP configuration, use `/mcp` or `pi mcp list`. For
 changes to the Mac launchers, validate the Nix source from the infra checkout:
@@ -142,6 +140,5 @@ changes to the Mac launchers, validate the Nix source from the infra checkout:
 nix-instantiate --parse mbp/home.nix >/dev/null
 ```
 
-That syntax check does not activate the configuration or test a live Paseo
-session. Verify affected UI interactions in Paseo and, where applicable, the
-Pi TUI after `/reload` or restart.
+That syntax check does not activate the configuration. Verify affected UI
+interactions in the Pi TUI after `/reload` or restart.

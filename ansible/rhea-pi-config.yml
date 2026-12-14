@@ -1,8 +1,8 @@
 ---
-# Keep the fleet's current configuration intact if the standardized provider is
-# not configured on every guest. Do not print credentials or refresh tokens.
-- name: Check the standardized Pi provider on all Rhea guests
-  hosts: rhea_agents
+# Keep the current configuration intact if the standardized provider is not
+# configured. Do not print credentials or refresh tokens.
+- name: Check the standardized Pi provider on rhea-agentbox
+  hosts: rhea-agentbox
   gather_facts: false
   any_errors_fatal: true
   vars:

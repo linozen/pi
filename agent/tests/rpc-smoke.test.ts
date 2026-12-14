@@ -18,7 +18,7 @@ async function* records(stdout: AsyncIterable<string>) {
 }
 
 async function withPi(cwd: string, home: string, flags: string[], run: (request: (type: string, fields?: object) => Promise<any>) => Promise<void>) {
-	const extensions = ["ask-user-question/index.ts", "child-skills.ts", "context.ts", "copy-code/index.ts", "subagents/index.ts"];
+	const extensions = ["ask-user-question/index.ts", "child-skills.ts", "context.ts", "copy-code/index.ts", "statusline.ts", "subagents/index.ts"];
 	const child = spawn("pi", ["--mode", "rpc", "--offline", "--no-session", "--no-mcp", ...flags,
 		...extensions.flatMap(path => ["--extension", fileURLToPath(new URL(`../extensions/${path}`, import.meta.url))]),
 		...["handoff", "verify"].flatMap(name => ["--prompt-template", fileURLToPath(new URL(`../prompts/${name}.md`, import.meta.url))]),
@@ -47,6 +47,7 @@ async function withPi(cwd: string, home: string, flags: string[], run: (request:
 		});
 	} finally {
 		child.stdin.end();
+		for await (const _record of output) { /* Drain notifications emitted during shutdown. */ }
 		const [code] = await closed;
 		assert.equal(code, 0, stderr);
 	}
