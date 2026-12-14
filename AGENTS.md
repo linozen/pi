@@ -1,31 +1,9 @@
-# Pi config repo instructions
+# Pi Config Repository
 
-This repository tracks the curated, reviewable parts of `~/.pi`.
+Curated Pi configuration (`agent/`) consumed as a Nix flake input (`pi-config`) by Home Manager.
 
-## Scope
-
-- Treat `agent/` as live Pi configuration. Changes there affect future Pi sessions.
-- Keep secrets and runtime state out of git. Do not read or commit `agent/auth.json`, `agent/tavily.env`, `agent/mcp-oauth.json`, session logs, cache files, crash logs, or `node_modules`.
-- Prefer deleting local wrappers over adding new ones. Native Pi behavior, installed packages, prompt templates, and nono profiles are preferred over custom TypeScript extensions.
-- Pi extensions are privileged code. Keep them small, local, and dependency-light.
-
-## Workflow
-
-- Make small, atomic commits using conventional commit messages.
-- Before committing, run `git status --short --ignored` and verify ignored secret/runtime files remain untracked.
-- Keep repo-local `.plans/*.md` as temporary review files. Keep at most one active plan per checkout and delete it before final cleanup commits unless the user asks to preserve it.
-- Keep one writer per checkout. For unrelated concurrent work, use a separate checkout. Do not delegate competing edits into an inherited workspace. Read-only review may share it. Before archiving a managed workspace, verify its work and local-only data are preserved.
-- If a change affects launchers or nono profiles, document the exact verification command in `README.md` or the relevant plan.
-
-## Current architecture
-
-- `agent/settings.json` is the package/model/theme entry point.
-- `agent/extensions/statusline.ts` owns the custom footer.
-- `agent/extensions/aliases.ts` owns `/exit`, `/exti`, `/q`, and `/bye`.
-- `agent/extensions/context.ts` owns `/context` and subdirectory `AGENTS.md` / `CLAUDE.md` context injection.
-- `agent/extensions/subagents/` owns the local inspectable `subagent` tool, `/subagents` commands, the ctrl+shift+j live jobs view, and parent-decided timeout windows (`core.ts` is the tested pure logic).
-- `agent/subagents/` contains the fixed-tool read-only `scout`, `review`, and `librarian` profiles.
-- `agent/extensions/ask-user-question/` owns the local inspectable `ask_user_question` tool.
-- `agent/extensions/copy-code/` provides the Pi TUI clipboard shortcut.
-- Local Herdr Pi panes use the Mac layout’s native Cmd-click handler for Neovim; Pi does not rewrite file links.
-- `agent/mcp.json` configures workstation-local native Pi MCP servers and is Git-ignored; OAuth credentials live in ignored `agent/mcp-auth.json`.
+## Rules
+- Keep secrets, `auth.json`, `mcp.json`, `sessions/`, caches, and `node_modules` out of git.
+- Prefer native Pi features over custom extensions; keep extensions small and dependency-light.
+- Verify changes offline before committing:
+  `node --test agent/extensions/*/*.test.ts agent/tests/rpc-smoke.test.ts`

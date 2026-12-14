@@ -17,20 +17,40 @@ async function* records(stdout: AsyncIterable<string>) {
 	}
 }
 
-async function withPi(cwd: string, home: string, flags: string[], run: (request: (type: string, fields?: object) => Promise<any>) => Promise<void>) {
-	const extensions = ["ask-user-question/index.ts", "child-skills.ts", "context.ts", "copy-code/index.ts", "statusline.ts", "subagents/index.ts"];
-	const child = spawn("pi", ["--mode", "rpc", "--offline", "--no-session", "--no-mcp", ...flags,
-		...extensions.flatMap(path => ["--extension", fileURLToPath(new URL(`../extensions/${path}`, import.meta.url))]),
-		...["handoff", "verify"].flatMap(name => ["--prompt-template", fileURLToPath(new URL(`../prompts/${name}.md`, import.meta.url))]),
-	], {
-		cwd,
-		env: { PATH: process.env.PATH, HOME: home, PI_CODING_AGENT_DIR: join(home, "agent") },
-		timeout: 15_000,
-		killSignal: "SIGKILL",
-	});
-	const closed = once(child, "close");
+async function withPi(cwd: string, home: string, run: (request: (type: string, fields?: object) => Promise<any>) => Promise<void>) {
+	const extensions = [
+		"aliases.ts",
+		"agents-mcp.ts",
+		"ask-user-question/index.ts",
+		"copy-code/index.ts",
+		"statusline.ts",
+		"tasks/index.ts",
+		"orchestrator/index.ts",
+	];
+	const piBin = process.env.PI_BIN || "pi";
+	const child = spawn(
+		piBin,
+		[
+			"--mode",
+			"rpc",
+			"--offline",
+			"--no-session",
+			"--no-mcp",
+			...extensions.flatMap((p) => ["--extension", fileURLToPath(new URL(`../extensions/${p}`, import.meta.url))]),
+			...["handoff", "verify"].flatMap((name) => ["--prompt-template", fileURLToPath(new URL(`../prompts/${name}.md`, import.meta.url))]),
+		],
+		{
+			cwd,
+			env: { PATH: process.env.PATH, HOME: home, PI_CODING_AGENT_DIR: join(home, "agent") },
+			timeout: 15_000,
+			killSignal: "SIGKILL",
+		},
+	);
+	const exited = once(child, "exit");
 	let stderr = "";
-	child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+	child.stderr.setEncoding("utf8").on("data", (chunk) => {
+		stderr += chunk;
+	});
 	const output = records(child.stdout.setEncoding("utf8"));
 	let seq = 0;
 	try {
@@ -47,61 +67,44 @@ async function withPi(cwd: string, home: string, flags: string[], run: (request:
 		});
 	} finally {
 		child.stdin.end();
-		for await (const _record of output) { /* Drain notifications emitted during shutdown. */ }
-		const [code] = await closed;
+		for await (const _ of output) {
+			// drain remaining shutdown messages so stdout reaches EOF without EPIPE
+		}
+		const [code] = await exited;
 		assert.equal(code, 0, stderr);
 	}
 }
 
-test("Pi RPC starts without credentials, registers the tools, and honors child-skill trust and opt-in", async () => {
+test("Pi RPC starts cleanly and loads pruned extensions, prompts, steps, and orchestrator mode", async () => {
 	const root = mkdtempSync(join(tmpdir(), "pi-rpc-smoke-"));
 	const cwd = join(root, "workspace");
 	const home = join(root, "home");
-	const skillDir = join(cwd, "child/.pi/skills/child-sample");
 	try {
-		mkdirSync(skillDir, { recursive: true });
-		mkdirSync(join(cwd, ".pi"));
+		mkdirSync(cwd, { recursive: true });
 		mkdirSync(join(home, "agent"), { recursive: true });
-		writeFileSync(join(cwd, ".pi/settings.json"), "{}");
-		writeFileSync(join(cwd, "child/AGENTS.md"), "Child instructions\n");
-		writeFileSync(join(skillDir, "SKILL.md"), "---\nname: child-sample\ndescription: A test skill.\n---\nTest instructions.\n");
+		writeFileSync(join(home, "agent/settings.json"), "{}");
 
-		await withPi(cwd, home, ["--approve"], async request => {
+		await withPi(cwd, home, async (request) => {
 			const { commands } = await request("get_commands");
-			const names = new Set(commands.map((command: { name: string }) => command.name));
-			assert.ok(names.has("context"));
-			assert.ok(names.has("copy-resume-cmd"));
-			assert.ok(names.has("subagents"));
-			for (const name of ["handoff", "verify"]) {
-				assert.ok(commands.some((command: { name: string; source: string }) => command.name === name && command.source === "prompt"), `Missing prompt: ${name}`);
+			const names = new Set(commands.map((c: { name: string }) => c.name));
+			for (const cmd of ["steps", "orchestrate", "jobs", "copy-resume-cmd", "exit"]) {
+				assert.ok(names.has(cmd), `Missing command: ${cmd}`);
 			}
-			assert.ok(!names.has("skill:child-sample"));
+			for (const p of ["handoff", "verify"]) {
+				assert.ok(commands.some((c: { name: string; source: string }) => c.name === p && c.source === "prompt"), `Missing prompt: ${p}`);
+			}
 
-			for (const message of ["/context", "/context inventory", "/copy-resume-cmd"]) {
-				const result = await request("prompt", { message });
-				assert.equal(result.disposition, "handled");
+			for (const msg of ["/orchestrate research", "/steps", "/jobs", "/orchestrate off"]) {
+				const res = await request("prompt", { message: msg });
+				assert.equal(res.disposition, "handled", msg);
 			}
+
 			const { entries } = await request("get_entries");
-			const [regular, inventory] = entries.filter((entry: { customType?: string }) => entry.customType === "context-report").map((entry: { data: any }) => entry.data);
-			const tools = new Set(regular.tools.filter((tool: { active: boolean }) => tool.active).map((tool: { name: string }) => tool.name));
-			for (const name of ["subagent", "subagent_result", "ask_user_question"]) assert.ok(tools.has(name), `Missing active tool: ${name}`);
-			assert.equal(regular.lastInjection, undefined);
-			assert.equal(regular.subdirectoryContextFiles, undefined);
-			assert.equal(inventory.subdirectoryContextFiles.length, 1);
-			assert.ok(inventory.subdirectoryContextFiles[0].path.endsWith("/child/AGENTS.md"));
+			const orchEntries = entries.filter((e: { customType?: string }) => e.customType === "orchestrator:mode");
+			assert.equal(orchEntries.length, 2, "Expected two orchestrator:mode entries");
+			assert.equal(orchEntries[0].data.mode, "research");
+			assert.equal(orchEntries[1].data.mode, "off");
 		});
-
-		writeFileSync(join(home, "agent/trust.json"), JSON.stringify({ [cwd]: false }));
-		for (const [flags, expected] of [
-			[["--child-skills"], false],
-			[["--approve", "--child-skills"], true],
-			[["--approve", "--child-skills", "--no-skills"], false],
-		] as const) {
-			await withPi(cwd, home, [...flags], async request => {
-				const { commands } = await request("get_commands");
-				assert.equal(commands.some((command: { name: string }) => command.name === "skill:child-sample"), expected, flags.join(" "));
-			});
-		}
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
