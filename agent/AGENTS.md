@@ -15,6 +15,6 @@
 - Read the relevant code before editing, keep changes small and focused, and run the project's actual checks before claiming done.
 
 ## Workflow tools
-- `update_steps`: track multi-step plans (3+ steps) with a live checklist persisted across compaction, `/resume`, and branching.
+- `update_steps`: track multi-step plans (3+ steps) in a persistent bottom task list (`Ctrl+Shift+T` / `/steps toggle` to collapse, `/steps clear` to reset) across compaction, `/resume`, and branching.
 - `bg_run` / `bg_manage`: run long shell commands in the background with disk logs and automatic completion wakeup instead of sleeping/polling.
 - `/orchestrate [off|auto|research|build|review]` (`Ctrl+Shift+O`): toggle orchestrator mode and profile, enabling `subagent` and `subagent_manage` to delegate independent lanes cleanly.

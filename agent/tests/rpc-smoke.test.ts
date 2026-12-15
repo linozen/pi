@@ -94,7 +94,7 @@ test("Pi RPC starts cleanly and loads pruned extensions, prompts, steps, and orc
 				assert.ok(commands.some((c: { name: string; source: string }) => c.name === p && c.source === "prompt"), `Missing prompt: ${p}`);
 			}
 
-			for (const msg of ["/orchestrate research", "/steps", "/jobs", "/orchestrate off"]) {
+			for (const msg of ["/orchestrate research", "/steps", "/steps toggle", "/steps clear", "/jobs", "/orchestrate off"]) {
 				const res = await request("prompt", { message: msg });
 				assert.equal(res.disposition, "handled", msg);
 			}

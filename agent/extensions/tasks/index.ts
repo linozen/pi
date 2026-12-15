@@ -4,25 +4,21 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { Key, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import {
+	createTasksController,
 	ensureJobsDir,
-	formatStepsText,
-	formatWidgetSummary,
 	getJobsDir,
-	normalizeSteps,
 	readJobRecord,
 	readJobRecords,
 	readLogTail,
 	writeJobRecord,
 	type BgJobRecord,
-	type StepItem,
 } from "./core.ts";
 
-const STEPS_ENTRY_TYPE = "steps:state";
-const WIDGET_ID = "steps";
 const STEP_STATUS_SCHEMA = StringEnum(["pending", "in_progress", "done", "skipped", "failed"] as const);
+const STEPS_ACTIONS = ["toggle", "clear"] as const;
 
 function isPidAlive(pid: number | undefined): boolean {
 	if (!pid || pid <= 0) return false;
@@ -35,11 +31,9 @@ function isPidAlive(pid: number | undefined): boolean {
 }
 
 export default function tasksExtension(pi: ExtensionAPI) {
-	let steps: StepItem[] = [];
 	const liveProcs = new Map<string, ChildProcess>();
 	const liveRecords = new Map<string, BgJobRecord>();
 	let shuttingDown = false;
-	let latestCtx: ExtensionContext | undefined;
 
 	function currentJobsDir(): string {
 		return getJobsDir();
@@ -61,42 +55,18 @@ export default function tasksExtension(pi: ExtensionAPI) {
 		return Array.from(byId.values()).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 	}
 
-	function refreshUI(ctx: ExtensionContext | undefined = latestCtx): void {
-		if (!ctx?.hasUI) return;
-		const summary = formatWidgetSummary(steps, listJobs());
-		if (!summary) {
-			ctx.ui.setWidget(WIDGET_ID, undefined);
-			return;
-		}
-		ctx.ui.setWidget(WIDGET_ID, (_tui, theme) => {
-			const out: string[] = [theme.fg("muted", theme.bold(summary.title))];
-			for (const item of summary.lines) {
-				if (item.kind === "done") out.push(theme.fg("dim", item.text));
-				else if (item.kind === "in_progress") out.push(theme.fg("accent", item.text));
-				else if (item.kind === "skipped") out.push(theme.fg("muted", item.text));
-				else if (item.kind === "failed") out.push(theme.fg("error", item.text));
-				else if (item.kind === "job") out.push(theme.fg("warning", item.text));
-				else out.push(theme.fg("text", item.text));
-			}
-			return new Text(out.join("\n"), 0, 0);
-		});
-	}
+	const controller = createTasksController({
+		pi,
+		listJobs,
+		truncate: truncateToWidth,
+	});
 
-	function restoreFromSession(ctx: ExtensionContext): void {
-		latestCtx = ctx;
-		let restored: StepItem[] = [];
-		for (const entry of ctx.sessionManager.getBranch()) {
-			if (entry.type === "custom" && entry.customType === STEPS_ENTRY_TYPE && entry.data) {
-				const data = entry.data as { steps?: Array<{ title: string; status?: StepItem["status"] }> };
-				if (Array.isArray(data.steps)) restored = normalizeSteps(data.steps);
-			}
-		}
-		steps = restored;
-		refreshUI(ctx);
-	}
+	pi.events.on("tasks:subagents", (payload) => {
+		controller.setSubagents(payload);
+	});
 
 	for (const ev of ["session_start", "session_switch", "session_tree", "session_fork"] as const) {
-		pi.on(ev, (_event, ctx) => restoreFromSession(ctx));
+		pi.on(ev, (_event, ctx) => controller.restoreFromSession(ctx));
 	}
 
 	pi.on("session_shutdown", () => {
@@ -132,14 +102,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 			return new Text(theme.fg("muted", text), 0, 0);
 		},
 		async execute(_id, params, _signal, _onUpdate, ctx) {
-			latestCtx = ctx;
-			steps = normalizeSteps(params.steps ?? []);
-			pi.appendEntry(STEPS_ENTRY_TYPE, { steps });
-			refreshUI(ctx);
-			return {
-				content: [{ type: "text", text: formatStepsText(steps) }],
-				details: { steps },
-			};
+			return controller.setSteps(params.steps ?? [], ctx);
 		},
 	});
 
@@ -158,7 +121,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 			return new Text(theme.fg("toolTitle", theme.bold("bg_run ")) + theme.fg("accent", args.label || args.command), 0, 0);
 		},
 		async execute(_id, params, _signal, _onUpdate, ctx) {
-			latestCtx = ctx;
+			controller.setCtx(ctx);
 			const jobsDir = ensureJobsDir(currentJobsDir());
 			const jobId = randomBytes(3).toString("hex");
 			const logPath = join(jobsDir, `bg-${jobId}.log`);
@@ -191,7 +154,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 			liveProcs.set(jobId, child);
 			liveRecords.set(jobId, record);
 			writeJobRecord(jobsDir, record);
-			refreshUI(ctx);
+			controller.refreshUI(ctx);
 
 			child.on("close", (code, sig) => {
 				liveProcs.delete(jobId);
@@ -204,7 +167,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 				};
 				liveRecords.set(jobId, updated);
 				writeJobRecord(jobsDir, updated);
-				refreshUI(latestCtx);
+				controller.refreshUI();
 
 				if (shuttingDown) return;
 				const tail = readLogTail(logPath, 25);
@@ -228,7 +191,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 				};
 				liveRecords.set(jobId, updated);
 				writeJobRecord(jobsDir, updated);
-				refreshUI(latestCtx);
+				controller.refreshUI();
 				if (!shuttingDown) {
 					pi.sendMessage(
 						{ customType: "bg-job-done", content: `Background job [${jobId}] failed to spawn: ${err.message}`, display: true, details: updated },
@@ -262,7 +225,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 			return new Text(theme.fg("toolTitle", theme.bold("bg_manage ")) + theme.fg("accent", `${args.action}${args.job_id ? ` ${args.job_id}` : ""}`), 0, 0);
 		},
 		async execute(_id, params, _signal, _onUpdate, ctx) {
-			latestCtx = ctx;
+			controller.setCtx(ctx);
 			const jobsDir = currentJobsDir();
 			if (params.action === "list") {
 				const jobs = listJobs();
@@ -291,7 +254,7 @@ export default function tasksExtension(pi: ExtensionAPI) {
 				rec.status = "killed";
 				rec.finishedAt = new Date().toISOString();
 				writeJobRecord(jobsDir, rec);
-				refreshUI(ctx);
+				controller.refreshUI(ctx);
 			}
 
 			const tail = readLogTail(rec.logPath, params.tail_lines ?? 40);
@@ -305,16 +268,25 @@ export default function tasksExtension(pi: ExtensionAPI) {
 		},
 	});
 
+	pi.registerShortcut(Key.ctrlShift("t"), {
+		description: "Toggle bottom task list",
+		handler: async (ctx: ExtensionContext) => {
+			controller.toggle(ctx);
+		},
+	});
+
 	pi.registerCommand("steps", {
-		description: "Show current steps and background jobs",
-		handler: async (_args, ctx) => {
-			latestCtx = ctx;
-			refreshUI(ctx);
-			const jobs = listJobs().slice(0, 8);
-			const jobText = jobs.length === 0
-				? "No background jobs."
-				: jobs.map((j) => `[${j.id}] ${j.status} · ${j.label}`).join("\n");
-			ctx.ui.notify(`${formatStepsText(steps)}\n\n${jobText}`, "info");
+		description: "Show, toggle, or clear steps and active tasks (/steps [toggle|clear])",
+		getArgumentCompletions: (prefix) => {
+			const needle = prefix.trim().toLowerCase();
+			const items = STEPS_ACTIONS.filter((a) => a.startsWith(needle)).map((a) => ({
+				value: a,
+				label: a,
+			}));
+			return items.length > 0 ? items : null;
+		},
+		handler: async (args, ctx) => {
+			controller.handleStepsCommand(args, ctx);
 		},
 	});
 }

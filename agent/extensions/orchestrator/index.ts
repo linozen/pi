@@ -66,8 +66,17 @@ export default function orchestratorExtension(pi: ExtensionAPI) {
 	}
 
 	function updateStatus(ctx: ExtensionContext | undefined = latestCtx): void {
+		const runningJobs = Array.from(liveJobs.values()).filter((j) => j.record.status === "running");
+		pi.events.emit(
+			"tasks:subagents",
+			runningJobs.map((j) => ({
+				id: j.record.id,
+				profile: j.record.profile,
+				description: j.record.description,
+			})),
+		);
 		if (!ctx?.hasUI) return;
-		const running = Array.from(liveJobs.values()).filter((j) => j.record.status === "running").length;
+		const running = runningJobs.length;
 		const parts: string[] = [];
 		if (mode !== "off") parts.push(`orchestrate:${mode}`);
 		if (running > 0) parts.push(`${running} agent${running > 1 ? "s" : ""}`);
