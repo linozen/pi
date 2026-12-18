@@ -19,7 +19,7 @@ Curated configuration for [Pi](https://pi.dev) deployed immutably via Nix Home M
 ## Tests
 
 ```sh
-node --test agent/extensions/*/*.test.ts agent/tests/rpc-smoke.test.ts
+node --test agent/extensions/*/*.test.ts agent/tests/*.test.ts
 ```
 
 After pushing updates to `main`, bump on Nix-managed hosts via `nix flake update pi-config && nix-config-switch`.

@@ -20,7 +20,7 @@ batch has been checked against existing decks.
 4. **De-duplicate.** Before writing, check existing decks for near-duplicates so review load does not bloat:
 
    ```bash
-   dt notes list --deck "<deck>" --format json   # adjust to the installed dt's query syntax
+   dt --json notes view "<deck>"            # or: dt --json notes search 'deck:"<deck>"'
    ```
 
    Merge or skip overlaps rather than adding a second phrasing of the same card.
@@ -31,11 +31,13 @@ batch has been checked against existing decks.
 
 One JSON object per line:
 
-```json
-{"deck": "Psychology::Work Stress", "front": "What does the JD-R model claim drives burnout?", "back": "An imbalance of high job demands and low job resources.", "tags": ["demerouti-2001", "jd-r", "work-stress"], "type": "basic"}
+```jsonl
+{"deck": "Psychology::Work Stress", "type": "basic", "question": "What does the JD-R model claim drives burnout?", "answer": "An imbalance of high job demands and low job resources.", "tags": ["demerouti-2001", "jd-r", "work-stress"]}
+{"deck": "Psychology::Work Stress", "type": "cloze", "text": "In the JD-R model, {{c1::high job demands}} and {{c2::low job resources}} drive burnout.", "back_extra": "Demerouti et al. (2001)", "tags": ["demerouti-2001", "jd-r"]}
+{"deck": "Psychology::Work Stress", "type": "cloze_overlap", "text": "{{c1::Vigor}} {{c2::Dedication}} {{c3::Absorption}}", "overlapping": "1 0 true", "back_extra": "UWES dimensions", "tags": ["work-stress"]}
 ```
 
-- `type`: `basic` or `cloze` (use cloze for definitions and enumerations).
+- `type`: `basic` (`question`/`answer`), `cloze` (`text`, optional `back_extra`), or `cloze_overlap` (`text`, `overlapping`, optional `back_extra`). Omit `type` only for plain `front`/`back` or `cloze` records.
 - For image-occlusion or diagram cards, hand off to `dt notes occlude` / `dt notes diagram` rather than encoding them here.
 
 ## Conventions
@@ -48,7 +50,8 @@ One JSON object per line:
 After the user approves the batch:
 
 ```bash
-dt notes add --jsonl cards.jsonl
+dt notes validate --jsonl cards.jsonl        # dry-run schema + AnkiConnect check
+dt --yes notes add --jsonl cards.jsonl       # batch insert
 ```
 
 ## Cost & scope

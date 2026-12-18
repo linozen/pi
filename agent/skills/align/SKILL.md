@@ -23,7 +23,7 @@ This is opt-in and proportional. Skip it for small, clear tasks — clarify mini
 
 ## When the design is settled
 
-Summarize the agreed design in a few lines: the decisions made and the assumptions they rest on. Then hand off — to `/tdd` or implementation for code, or to a planning step for larger work.
+Summarize the agreed design in a few lines: the decisions made and the assumptions they rest on. Then hand off to implementation for code, or to a planning step for larger work.
 
 Offer to record an ADR **only** when all three hold:
 
